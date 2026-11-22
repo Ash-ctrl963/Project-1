@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Next.js / build output
+.next/
+out/
+build/
+dist/
+coverage/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript incremental cache
+*.tsbuildinfo
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,1 @@
+ALTER TABLE "restaurants" ADD COLUMN "review_redirect_on_order" boolean DEFAULT false NOT NULL;
