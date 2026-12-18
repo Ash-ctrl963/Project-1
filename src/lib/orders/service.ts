@@ -52,12 +52,9 @@ function generateTrackingToken(): string {
 /**
  * Per-restaurant human-facing order number.
  *
- * Derived by counting today's orders for this restaurant *inside the
- * creating transaction*, so two concurrent checkouts can't read the same
- * count -- and backstopped by the (restaurant_id, order_number) unique
- * index, which turns any residual race into a caught error rather than two
- * orders sharing a number. Resets daily, which is what staff expect when
- * calling out "order 14" across a service.
+ * Allocate from all existing numeric order numbers for this restaurant.
+ * The unique index covers the restaurant's entire history, so a daily reset
+ * would reuse numbers from earlier days.
  */
 async function nextOrderNumber(tx: Tx, restaurantId: string): Promise<string> {
   // Serialise number allocation per restaurant. Without this, concurrent
@@ -65,20 +62,15 @@ async function nextOrderNumber(tx: Tx, restaurantId: string): Promise<string> {
   // and all but one die on the unique index -- found by the Phase 10
   // concurrency test (12 of 15 simultaneous orders failed). A transaction-
   // scoped advisory lock is released automatically at commit/rollback, so
-  // the next order counts only after this one is visible. It is keyed on the
+  // the next order allocates only after this one is visible. It is keyed on the
   // restaurant, so different restaurants never wait on each other.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"order-number:" + restaurantId}))`);
   const [row] = await tx
-    .select({ value: count() })
+    .select({ value: sql<string>`coalesce(max(case when ${orders.orderNumber} ~ '^[0-9]+$' then ${orders.orderNumber}::numeric end), 0)::text` })
     .from(orders)
-    .where(
-      and(
-        eq(orders.restaurantId, restaurantId),
-        sql`${orders.placedAt} >= date_trunc('day', now())`
-      )
-    );
-  const sequence = (row?.value ?? 0) + 1;
-  return String(sequence).padStart(3, "0");
+    .where(eq(orders.restaurantId, restaurantId));
+  const sequence = BigInt(row?.value ?? "0") + 1n;
+  return sequence.toString().padStart(3, "0");
 }
 
 export interface PlacedOrder {
